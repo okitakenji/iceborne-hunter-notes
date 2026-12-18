@@ -110,7 +110,7 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
 <div class="wrap">
   <div class="topbar">
     <a class="back" href="./index.html">← Hunter Notesへ戻る</a>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="pill">OCR build v20 reliable · app v23</div><div class="pill" id="dbStatus">共有DB 接続確認中</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="pill">OCR build v20 reliable · app v24</div><div class="pill" id="dbStatus">共有DB 接続確認中</div></div>
   </div>
 
   <section class="hero">
@@ -292,12 +292,31 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
     return dp[a.length][b.length];
   }
 
+  // v24: treat OCR-confusable characters as equivalent for DB matching only.
+  // The displayed name/ID always come from the DB record, never from OCR text.
+  function confusableNorm(s){
+    // 0/O/l/1/I are one class: e.g. cocoa08 is often read as cocoal8.
+    return norm(s)
+      .replace(/[o0li]/g,"1")
+      .replace(/s/g,"5")
+      .replace(/b/g,"8")
+      .replace(/z/g,"2");
+  }
+
   function findExisting(name,id){
     const ni = norm(id);
     const nn = norm(name);
     if(ni){
       const exact = cloudHunters.find(h => norm(h.hunter_id) === ni);
       if(exact) return exact;
+      if(ni.length >= 6){
+        const ci = confusableNorm(id);
+        const confusable = cloudHunters.find(h => {
+          const hi = norm(h.hunter_id);
+          return hi.length === ni.length && confusableNorm(h.hunter_id) === ci;
+        });
+        if(confusable) return confusable;
+      }
       if(ni.length >= 6){
         const fuzzy = cloudHunters.find(h => {
           const hi = norm(h.hunter_id);
@@ -465,22 +484,61 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
     return c.toDataURL("image/jpeg",0.94);
   }
 
+  // v24: Otsu threshold from the crop's own luminance histogram, instead of
+  // a fixed cut-off, so brighter/darker screenshots binarize more reliably.
+  function otsuThreshold(hist,total){
+    let sum=0;
+    for(let i=0;i<256;i++) sum+=i*hist[i];
+    let sumB=0,wB=0,maxVar=-1,threshold=92;
+    for(let i=0;i<256;i++){
+      wB+=hist[i];
+      if(!wB) continue;
+      const wF=total-wB;
+      if(!wF) break;
+      sumB+=i*hist[i];
+      const mB=sumB/wB, mF=(sum-sumB)/wF;
+      const between=wB*wF*(mB-mF)*(mB-mF);
+      if(between>maxVar){maxVar=between;threshold=i;}
+    }
+    // Keep the cut inside a sane range for bright text on a dark panel.
+    return Math.max(48,Math.min(180,threshold));
+  }
+
   function cropRawCanvas(img,x1,x2,yCenter,hRatio,mode="raw"){
     const sx=Math.round(img.naturalWidth*x1);
     const sw=Math.round(img.naturalWidth*(x2-x1));
     const sh=Math.round(img.naturalHeight*hRatio);
     const sy=Math.max(0,Math.round(img.naturalHeight*yCenter-sh/2));
-    const scale=4;
+    // v24: scale so the text line lands near ~180px tall whatever the
+    // screenshot resolution is (4K rows were oversized, 1080p undersized).
+    const scale=Math.max(3,Math.min(8,Math.round(180/Math.max(1,sh))));
+    // v24: quiet-zone padding. Tesseract reads edge-touching glyphs poorly;
+    // pad with the mode's background colour (white for binarized modes,
+    // near-black for raw bright-on-dark crops).
+    const pad=Math.round(sh*scale*0.35);
     const c=document.createElement("canvas");
-    c.width=sw*scale;c.height=sh*scale;
+    c.width=sw*scale+pad*2;c.height=sh*scale+pad*2;
     const ctx=c.getContext("2d",{willReadFrequently:true});
+    ctx.fillStyle=(mode==="raw") ? "#0a0d12" : "#ffffff";
+    ctx.fillRect(0,0,c.width,c.height);
     ctx.imageSmoothingEnabled=true;
-    ctx.drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);
+    ctx.imageSmoothingQuality="high";
+    ctx.drawImage(img,sx,sy,sw,sh,pad,pad,sw*scale,sh*scale);
 
     if(mode==="raw") return c;
 
     const im=ctx.getImageData(0,0,c.width,c.height);
     const d=im.data;
+    let cut=92;
+    if(mode==="threshold"){
+      const hist=new Array(256).fill(0);
+      let total=0;
+      for(let i=0;i<d.length;i+=4){
+        const lum=Math.round(.299*d[i]+.587*d[i+1]+.114*d[i+2]);
+        hist[lum]++; total++;
+      }
+      cut=otsuThreshold(hist,total);
+    }
     for(let i=0;i<d.length;i+=4){
       const r=d[i],g=d[i+1],b=d[i+2];
       const lum=.299*r+.587*g+.114*b;
@@ -489,7 +547,7 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
       if(mode==="threshold"){
         // Iceborne's member-list text is bright on a dark translucent panel.
         // Convert it to black text on white for Tesseract.
-        v=lum>=92 ? 0 : 255;
+        v=lum>cut ? 0 : 255;
       }else{
         // Contrast/invert variant: useful for colored Japanese hunter names.
         const stretched=Math.max(0,Math.min(255,(lum-45)*1.9));
@@ -731,11 +789,14 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
       idWorker=await Tesseract.createWorker("eng");
 
       await nameWorker.setParameters({
-        tessedit_pageseg_mode:Tesseract.PSM.SINGLE_LINE
+        tessedit_pageseg_mode:Tesseract.PSM.SINGLE_LINE,
+        preserve_interword_spaces:"1",
+        user_defined_dpi:"300"
       });
       await idWorker.setParameters({
         tessedit_pageseg_mode:Tesseract.PSM.SINGLE_LINE,
-        tessedit_char_whitelist:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
+        tessedit_char_whitelist:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-",
+        user_defined_dpi:"300"
       });
 
       for(let j=0;j<14;j++){
@@ -943,13 +1004,25 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
       reporter:reporterName.value.trim(),
       rating:3,
       status:"普通",
-      notes:"メンバーリスト画像から登録"
+      notes:"メンバーリスト画像から登録",
+      // v24: who registered this (for the change history). The column only
+      // exists after SETUP_HISTORY_v24.sql; retry without it if missing.
+      updated_by:reporterName.value.trim()
     };
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/hunters`, {
+    const doFetch = body => fetch(`${SUPABASE_URL}/rest/v1/hunters`, {
       method:"POST",
       headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json","Prefer":"return=minimal"},
-      body:JSON.stringify(payload)
+      body:JSON.stringify(body)
     });
+    let res = await doFetch(payload);
+    if(!res.ok){
+      const msg = await res.clone().text().catch(()=>"");
+      if(/updated_by|PGRST204|schema cache/i.test(msg)){
+        const rest = {...payload};
+        delete rest.updated_by;
+        res = await doFetch(rest);
+      }
+    }
     if(!res.ok) throw new Error(await res.text());
   }
 
@@ -1010,6 +1083,13 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
     }finally{
       updateRegisterButton();
     }
+  });
+
+  // v24: remember the reporter name (shared with the main page's history name).
+  reporterName.value = localStorage.getItem("iceborneHunterNotes_actor_v1") || "";
+  reporterName.addEventListener("change", () => {
+    const v = reporterName.value.trim();
+    if(v) localStorage.setItem("iceborneHunterNotes_actor_v1", v);
   });
 
   loadCloud();

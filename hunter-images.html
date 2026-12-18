@@ -100,7 +100,8 @@ h1{margin:8px 0 6px;font-size:clamp(28px,5vw,44px);letter-spacing:-.04em;line-he
 .viewer-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .viewer-link-note{font-size:11px;color:var(--muted)}
 .viewer-meta{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-top:11px}
-.viewer-who{font-size:13px;font-weight:800}
+.viewer-who{font-size:17px;font-weight:800;line-height:1.45;word-break:break-word}
+.viewer-date{margin-top:3px}
 .viewer-date{font-size:11px;color:var(--muted)}
 .viewer-caption{margin-top:8px;color:#d6e1e8;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6}
 .gallery{
@@ -150,9 +151,9 @@ textarea{min-height:82px;resize:vertical}
 
 <div class="app">
   <div class="topbar">
-    <a class="back" href="./index.html?v=23">← Hunter Notesへ戻る</a>
+    <a class="back" href="./index.html?v=24">← Hunter Notesへ戻る</a>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <span class="badge">画像アルバム v23</span>
+      <span class="badge">画像アルバム v24</span>
       <span class="badge warn" id="syncBadge">共有DB 接続中</span>
     </div>
   </div>
@@ -224,8 +225,8 @@ textarea{min-height:82px;resize:vertical}
         <label for="uploader">添付した人 *</label>
         <input id="uploader" maxlength="40" placeholder="例：沖田">
 
-        <label for="caption">ひとこと・思い出メモ</label>
-        <textarea id="caption" maxlength="200" placeholder="例：救難で一緒になったときのスクショ"></textarea>
+        <label for="caption">タイトル・ひとこと</label>
+        <textarea id="caption" maxlength="200" placeholder="例：あいつはきっとこんな顔（画像一覧の見出しになります）"></textarea>
 
         <label for="imageFiles">画像 *</label>
         <input id="imageFiles" type="file" accept="image/*" multiple>
@@ -388,7 +389,7 @@ textarea{min-height:82px;resize:vertical}
       const btn=document.createElement("button");
       btn.type="button";
       btn.className=`thumb ${String(p.id)===String(selectedPhotoId) ? "active" : ""}`;
-      btn.setAttribute("aria-label",`${p.uploaded_by || "不明"}さんが添付した画像を見る`);
+      btn.setAttribute("aria-label",`「${(p.caption || "").trim() || "無題"}」の画像を見る`);
 
       const img=document.createElement("img");
       img.src=p.url;
@@ -400,11 +401,11 @@ textarea{min-height:82px;resize:vertical}
 
       const who=document.createElement("div");
       who.className="thumb-who";
-      who.textContent=`添付：${p.uploaded_by || "不明"}`;
+      who.textContent=(p.caption || "").trim() || "無題";
 
       const date=document.createElement("div");
       date.className="thumb-date";
-      date.textContent=fmtDate(p.created_at);
+      date.textContent=`添付：${p.uploaded_by || "不明"} ・ ${fmtDate(p.created_at)}`;
 
       info.append(who,date);
       btn.append(img,info);
@@ -435,9 +436,9 @@ textarea{min-height:82px;resize:vertical}
     viewerImage.src=p.url;
     viewerImageLink.href=p.url;
     openOriginalBtn.href=p.url;
-    viewerWho.textContent=`添付した人：${p.uploaded_by || "不明"}`;
-    viewerDate.textContent=fmtDate(p.created_at);
-    viewerCaption.textContent=p.caption || "";
+    viewerWho.textContent=(p.caption || "").trim() || "無題";
+    viewerDate.textContent=`添付：${p.uploaded_by || "不明"} ・ ${fmtDate(p.created_at)}`;
+    viewerCaption.textContent="";
   }
 
   function extensionFromFile(file){

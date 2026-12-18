@@ -37,6 +37,17 @@
 
   <section class="timeline">
     <article class="entry">
+      <div class="entry-head"><div class="version">v1.18（app v24）</div><div class="date">2026-12-18</div></div>
+      <h2>検索バー固定・変更履歴・写真タイトル表示・OCR前処理改善</h2>
+      <ul>
+        <li>ハンター検索バーを画面上部に固定し、スクロールしても消えないよう変更</li>
+        <li>誰がいつどのハンターの何を変更したかの「変更履歴」を追加（要：SETUP_HISTORY_v24.sqlの実行）</li>
+        <li>思い出画像は添付した人ではなくタイトル（ひとこと）をメイン表示に変更</li>
+        <li>OCR前処理を改善：切り抜き余白・解像度に応じた拡大率・大津法による二値化、0/O・1/lなど紛らわしい文字のDB照合（旧Tesseract方式のまま）</li>
+        <li>Supabase無料プロジェクトの自動停止対策として、GitHub Actionsの定期アクセス（keep-alive）を追加</li>
+      </ul>
+    </article>
+    <article class="entry">
       <div class="entry-head"><div class="version">v1.17</div><div class="date">2026-10-05</div></div>
       <h2>思い出画像を原寸保存・原寸表示に対応</h2>
       <ul>
