@@ -851,9 +851,34 @@ button,.btn,.icon-btn{
 .history-notice{border:1px solid rgba(255,211,107,.22);background:rgba(255,211,107,.07);color:#ffe2a5;border-radius:12px;padding:11px 13px;font-size:12px;line-height:1.7;margin-top:12px}
 @media(max-width:620px){.history-tools input{width:100%}}
 
+/* v25: update toast + NEW badge */
+.update-toast{
+  position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);
+  transform:translate(-50%,-16px);z-index:200;
+  width:min(560px,calc(100vw - 24px));
+  padding:13px 16px;border-radius:16px;cursor:pointer;
+  border:1px solid var(--line-strong);
+  background:rgba(7,12,22,.94);color:var(--text);
+  backdrop-filter:blur(22px) saturate(1.15);
+  -webkit-backdrop-filter:blur(22px) saturate(1.15);
+  box-shadow:0 18px 44px rgba(0,0,0,.55);
+  font-size:13px;line-height:1.65;
+  opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;
+}
+.update-toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.update-toast strong{display:block;font-size:13px;color:#79efff}
+.new-badge{
+  display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;
+  background:rgba(255,79,216,.16);border:1px solid rgba(255,79,216,.45);
+  color:#ffb3ec;font-size:10px;font-weight:800;letter-spacing:.08em;
+}
+.history-item.is-new{border-color:rgba(255,79,216,.4)}
+.history-note{margin-top:10px;font-size:11px;line-height:1.7;color:var(--muted)}
+
 </style>
 </head>
 <body>
+<div id="updateToast" class="update-toast" role="status" aria-live="polite" hidden></div>
 <div id="bgLayer" aria-hidden="true"></div>
 <div id="bgShade" aria-hidden="true"></div>
 
@@ -869,14 +894,14 @@ button,.btn,.icon-btn{
       </div>
       <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end">
         <div class="pill good" id="syncStatus">共有DB 接続中</div>
-      <a class="icon-btn" href="./scan.html?v=24" aria-label="画像から登録・照合" style="text-decoration:none">
+      <a class="icon-btn" href="./scan.html?v=25" aria-label="画像から登録・照合" style="text-decoration:none">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <rect x="3" y="5" width="18" height="14" rx="2"/>
           <path d="m7 15 3-3 2 2 3-4 3 5M8 9h.01"/>
         </svg>
         画像から登録
       </a>
-      <a class="icon-btn" href="./changelog.html?v=24" aria-label="更新履歴を開く" style="text-decoration:none">
+      <a class="icon-btn" href="./changelog.html?v=25" aria-label="更新履歴を開く" style="text-decoration:none">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path d="M6 3h9l3 3v15H6z"/>
           <path d="M14 3v4h4M9 11h6M9 15h6"/>
@@ -1039,9 +1064,11 @@ button,.btn,.icon-btn{
         </div>
         <div class="history-tools">
           <input id="actorName" maxlength="40" placeholder="あなたの名前（履歴用）" autocomplete="off">
+          <button type="button" class="btn" id="notifyBtn">更新通知を許可</button>
           <button type="button" class="btn" id="reloadHistory">履歴を更新</button>
         </div>
       </div>
+      <p class="history-note">アプリを開いている間、約60秒ごとに新しい変更をチェックして画面上部にお知らせします。ブラウザ通知は「更新通知を許可」を押して許可した場合のみ届きます。iPhoneではホーム画面に追加したアプリでのみ通知が使える場合があり、アプリを完全に閉じている間の通知はできません。</p>
       <div id="historyList" class="history-list">
         <div class="empty">履歴を読み込み中…</div>
       </div>
@@ -1263,30 +1290,119 @@ button,.btn,.icon-btn{
 
   const HISTORY_FIELDS = {
     hunter_name:"ハンター名", hunter_id:"ID", reporter:"報告者",
-    rating:"民度評価", status:"状態", notes:"備考"
+    rating:"民度評価", status:"状態", notes:"備考",
+    caption:"タイトル", uploaded_by:"添付した人"
+  };
+  const HISTORY_ACTION_LABEL = {
+    insert:"追加", update:"更新", delete:"削除",
+    photo_add:"写真追加", photo_delete:"写真削除"
+  };
+  const HISTORY_ACTION_CLASS = {
+    insert:"good", update:"warn", delete:"bad",
+    photo_add:"good", photo_delete:"bad"
   };
 
   function historyValue(field, v){
-    if(v === null || v === undefined || v === "") return "（空）";
+    if(v === null || v === undefined || v === ""){
+      return field === "caption" ? "無題" : "（空）";
+    }
     if(field === "rating") return stars(Number(v) || 0);
     const s = String(v);
     return s.length > 80 ? s.slice(0,80) + "…" : s;
   }
 
+  function describeHistory(r){
+    const actor = r.actor || "不明";
+    const name = r.hunter_name || "名前なし";
+    const caption = r.changes?.caption?.to ?? r.changes?.caption?.from;
+    switch(r.action){
+      case "insert": return `${actor}さんが「${name}」を追加しました`;
+      case "update": return `${actor}さんが「${name}」を更新しました`;
+      case "delete": return `${actor}さんが「${name}」を削除しました`;
+      case "photo_add":
+        return `${actor}さんが「${name}」に写真を追加しました${caption ? `（${caption}）` : ""}`;
+      case "photo_delete":
+        return `${actor}さんが「${name}」の写真を削除しました${caption ? `（${caption}）` : ""}`;
+      default: return `${actor}さんが「${name}」を変更しました`;
+    }
+  }
+
+  // v25: update notifications. The first load only sets the baseline
+  // (lastSeenHistoryId) and never notifies; the 60s check below toasts
+  // only about rows newer than that baseline.
+  let lastSeenHistoryId = null;
+  const newHistoryIds = new Set();
+  let toastTimer = null;
+
+  function showUpdateToast(title, body){
+    const toast = $("updateToast");
+    toast.innerHTML = `<strong>${esc(title)}</strong>${esc(body)}`;
+    toast.hidden = false;
+    requestAnimationFrame(() => toast.classList.add("show"));
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideUpdateToast, 9000);
+  }
+
+  function hideUpdateToast(){
+    const toast = $("updateToast");
+    toast.classList.remove("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 300);
+  }
+
+  async function sendBrowserNotification(title, body){
+    if(!("Notification" in window) || Notification.permission !== "granted") return;
+    try{
+      // iOS PWA needs the service worker to show notifications.
+      const reg = "serviceWorker" in navigator
+        ? await navigator.serviceWorker.getRegistration().catch(() => null)
+        : null;
+      if(reg && reg.showNotification){
+        await reg.showNotification(title, { body, icon:"./icon-192.png" });
+      }else{
+        new Notification(title, { body, icon:"./icon-192.png" });
+      }
+    }catch(err){
+      console.warn("notification failed", err);
+    }
+  }
+
+  function refreshNotifyButton(){
+    const btn = $("notifyBtn");
+    if(!btn) return;
+    if(!("Notification" in window)){
+      btn.textContent = "このブラウザは通知非対応";
+      btn.disabled = true;
+    }else if(Notification.permission === "granted"){
+      btn.textContent = "更新通知：許可済み";
+      btn.disabled = true;
+    }else if(Notification.permission === "denied"){
+      btn.textContent = "通知がブロックされています";
+      btn.disabled = true;
+    }else{
+      btn.textContent = "更新通知を許可";
+      btn.disabled = false;
+    }
+  }
+
   async function loadHistory(){
     try{
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/hunter_history?select=*&order=created_at.desc&limit=50`, {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/hunter_history?select=*&order=id.desc&limit=50`, {
         headers: { "apikey": SUPABASE_KEY },
         cache: "no-store"
       });
       if(!res.ok) throw new Error(`HTTP ${res.status}`);
       const rows = await res.json();
+      // Baseline moves silently here (initial load, own edits, manual
+      // reload); only checkHistoryUpdates() raises a toast.
+      const maxId = rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
+      if(lastSeenHistoryId === null || maxId > lastSeenHistoryId){
+        lastSeenHistoryId = maxId;
+      }
       if(!rows.length){
-        historyListEl.innerHTML = '<div class="empty">まだ履歴はありません。次に誰かが登録・更新するとここに残ります。</div>';
+        historyListEl.innerHTML = '<div class="empty">まだ履歴はありません。次に誰かが登録・更新・写真追加するとここに残ります。</div>';
         return;
       }
-      const actionLabel = {insert:"追加", update:"更新", delete:"削除"};
-      const actionClass = {insert:"good", update:"warn", delete:"bad"};
       historyListEl.innerHTML = rows.map(r => {
         const when = r.created_at ? new Date(r.created_at).toLocaleString("ja-JP") : "";
         const changes = r.changes && typeof r.changes === "object" ? r.changes : {};
@@ -1294,13 +1410,19 @@ button,.btn,.icon-btn{
           .filter(f => f in changes)
           .map(f => {
             const c = changes[f] || {};
-            return r.action === "insert"
-              ? `<li>${esc(HISTORY_FIELDS[f])}：${esc(historyValue(f, c.to))}</li>`
-              : `<li>${esc(HISTORY_FIELDS[f])}：${esc(historyValue(f, c.from))} → ${esc(historyValue(f, c.to))}</li>`;
+            if(r.action === "insert" || r.action === "photo_add"){
+              return `<li>${esc(HISTORY_FIELDS[f])}：${esc(historyValue(f, c.to))}</li>`;
+            }
+            if(r.action === "delete" || r.action === "photo_delete"){
+              return `<li>${esc(HISTORY_FIELDS[f])}：${esc(historyValue(f, c.from))}</li>`;
+            }
+            return `<li>${esc(HISTORY_FIELDS[f])}：${esc(historyValue(f, c.from))} → ${esc(historyValue(f, c.to))}</li>`;
           }).join("");
-        return `<div class="history-item">
+        const isNew = newHistoryIds.has(Number(r.id));
+        return `<div class="history-item${isNew ? " is-new" : ""}">
           <div class="history-head">
-            <span class="pill ${actionClass[r.action] || ""}">${esc(actionLabel[r.action] || r.action || "")}</span>
+            <span class="pill ${HISTORY_ACTION_CLASS[r.action] || ""}">${esc(HISTORY_ACTION_LABEL[r.action] || r.action || "")}</span>
+            ${isNew ? '<span class="new-badge">NEW</span>' : ""}
             <strong>${esc(r.hunter_name || "名前なし")}</strong>
             <span class="muted">${esc(r.hunter_id || "")}</span>
             <span>by ${esc(r.actor || "不明")}</span>
@@ -1311,7 +1433,38 @@ button,.btn,.icon-btn{
       }).join("");
     }catch(err){
       console.warn("history load failed", err);
-      historyListEl.innerHTML = '<div class="history-notice">変更履歴はまだ有効になっていません。ZIP内の <strong>SETUP_HISTORY_v24.sql</strong> をSupabaseのSQL Editorで1回実行してください（既存データは消えません）。実行後はこの画面を再読み込みすると履歴が表示されます。</div>';
+      historyListEl.innerHTML = '<div class="history-notice">変更履歴はまだ有効になっていません。<strong>SETUP_HISTORY_v25.sql</strong> をSupabaseのSQL Editorで1回実行してください（既存データは消えません）。実行後はこの画面を再読み込みすると履歴が表示されます。</div>';
+    }
+  }
+
+  // v25: every 60s, look for history rows newer than the baseline.
+  async function checkHistoryUpdates(){
+    if(lastSeenHistoryId === null){
+      // Initial load not done (or failed, e.g. SQL not run yet):
+      // retry silently to set the baseline, never notify for old rows.
+      await loadHistory();
+      return;
+    }
+    try{
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/hunter_history?select=*&id=gt.${lastSeenHistoryId}&order=id.desc&limit=50`,
+        { headers: { "apikey": SUPABASE_KEY }, cache: "no-store" }
+      );
+      if(!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      if(!rows.length) return;
+      rows.forEach(r => newHistoryIds.add(Number(r.id)));
+      const latest = rows[0];
+      const title = rows.length > 1
+        ? `新しい変更が${rows.length}件あります`
+        : "新しい変更があります";
+      const body = describeHistory(latest);
+      showUpdateToast(title, body);
+      sendBrowserNotification(title, body);
+      await loadHistory(); // re-render with NEW badges, move baseline
+      loadHuntersFromCloud(true);
+    }catch(err){
+      console.warn("history check failed", err);
     }
   }
 
@@ -1360,7 +1513,7 @@ button,.btn,.icon-btn{
       tr.innerHTML = `
         <td>
           <div class="hunter-name">
-            <a class="hunter-link" href="./hunter-images.html?v=24&record=${encodeURIComponent(h.dbId ?? h.key)}" aria-label="${esc(h.name)}の思い出画像を見る">
+            <a class="hunter-link" href="./hunter-images.html?v=25&record=${encodeURIComponent(h.dbId ?? h.key)}" aria-label="${esc(h.name)}の思い出画像を見る">
               <span>${esc(h.name)}</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
                 <rect x="3" y="5" width="18" height="14" rx="2"/>
@@ -1484,7 +1637,27 @@ button,.btn,.icon-btn{
     const v = actorEl.value.trim();
     if(v) localStorage.setItem(ACTOR_KEY, v);
   });
-  $("reloadHistory").addEventListener("click", loadHistory);
+  $("reloadHistory").addEventListener("click", async () => {
+    newHistoryIds.clear();
+    await loadHistory();
+  });
+  $("updateToast").addEventListener("click", () => {
+    hideUpdateToast();
+    $("historyPanel")?.scrollIntoView({behavior:"smooth", block:"start"});
+  });
+  refreshNotifyButton();
+  $("notifyBtn").addEventListener("click", async () => {
+    if(!("Notification" in window)) return;
+    try{
+      const permission = await Notification.requestPermission();
+      refreshNotifyButton();
+      if(permission === "granted"){
+        showUpdateToast("更新通知を許可しました", "新しい変更があると、ここに表示されます。");
+      }
+    }catch(err){
+      console.warn("notification permission failed", err);
+    }
+  });
 
   $("clearSearch").addEventListener("click", () => {
     searchEl.value = "";
@@ -1682,9 +1855,8 @@ button,.btn,.icon-btn{
   loadBackgroundSettings();
   loadHuntersFromCloud();
   loadHistory();
-  setInterval(() => {
-    if(document.visibilityState === "visible") loadHistory();
-  }, 30000);
+  // v25: check for new history every 60 seconds while the app is open.
+  setInterval(checkHistoryUpdates, 60000);
 
   setInterval(() => {
     if(document.visibilityState === "visible"){

@@ -1,4 +1,4 @@
-const CACHE = "hunter-notes-v24";
+const CACHE = "hunter-notes-v25";
 const STATIC_ASSETS = [
   "./manifest.webmanifest",
   "./icon-192.png",
