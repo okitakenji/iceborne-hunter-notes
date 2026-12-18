@@ -37,6 +37,15 @@
 
   <section class="timeline">
     <article class="entry">
+      <div class="entry-head"><div class="version">v1.21（app v27）</div><div class="date">2026-12-18</div></div>
+      <h2>更新は名前なし・戻った時の位置維持・通知タイトル変更</h2>
+      <ul>
+        <li>ハンターの更新は変更履歴・通知に名前を出さないよう変更（追加は報告者名、写真追加は添付した人をそのまま表示。要：SETUP_HISTORY_v27.sqlの実行）</li>
+        <li>ハンターの画像ページへ行って戻った時、スクロール位置と検索・絞り込みの状態を維持するよう変更</li>
+        <li>プッシュ通知のタイトルを「ハンターノート更新入ったよ！⭐️」に変更（要：Edge Function send-push の再Deploy）</li>
+      </ul>
+    </article>
+    <article class="entry">
       <div class="entry-head"><div class="version">v1.20（app v26）</div><div class="date">2026-12-18</div></div>
       <h2>アプリを閉じていても更新通知（Web Push）</h2>
       <ul>

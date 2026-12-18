@@ -1,4 +1,4 @@
-// Iceborne Hunter Notes v26: Web Push sender (Supabase Edge Function)
+// Iceborne Hunter Notes v27: Web Push sender (Supabase Edge Function)
 //
 // Database Webhook (hunter_history INSERT) -> this function -> Web Push
 // to every row in push_subscriptions.
@@ -38,24 +38,38 @@ type HistoryRecord = {
 
 // Same wording as describeHistory() in index.html.
 function describeHistory(r: HistoryRecord): string {
-  const actor = r.actor || "不明";
+  // v27: updates have no actor name. Inserts use the reporter name,
+  // photo_add uses the uploader name (both stored in r.actor).
+  const actor = (r.actor || "").trim();
   const name = r.hunter_name || "名前なし";
   const caption = (r.changes?.caption?.to ?? r.changes?.caption?.from) as
     | string
     | undefined;
   switch (r.action) {
     case "insert":
-      return `${actor}さんが「${name}」を追加しました`;
+      return actor
+        ? `${actor}さんが「${name}」を追加しました`
+        : `「${name}」が追加されました`;
     case "update":
-      return `${actor}さんが「${name}」を更新しました`;
+      return actor
+        ? `${actor}さんが「${name}」を更新しました`
+        : `「${name}」が更新されました`;
     case "delete":
-      return `${actor}さんが「${name}」を削除しました`;
+      return actor
+        ? `${actor}さんが「${name}」を削除しました`
+        : `「${name}」が削除されました`;
     case "photo_add":
-      return `${actor}さんが「${name}」に写真を追加しました${caption ? `（${caption}）` : ""}`;
+      return actor
+        ? `${actor}さんが「${name}」に写真を追加しました${caption ? `（${caption}）` : ""}`
+        : `「${name}」に写真が追加されました${caption ? `（${caption}）` : ""}`;
     case "photo_delete":
-      return `${actor}さんが「${name}」の写真を削除しました${caption ? `（${caption}）` : ""}`;
+      return actor
+        ? `${actor}さんが「${name}」の写真を削除しました${caption ? `（${caption}）` : ""}`
+        : `「${name}」の写真が削除されました${caption ? `（${caption}）` : ""}`;
     default:
-      return `${actor}さんが「${name}」を変更しました`;
+      return actor
+        ? `${actor}さんが「${name}」を変更しました`
+        : `「${name}」が変更されました`;
   }
 }
 
@@ -99,9 +113,9 @@ Deno.serve(async (req: Request) => {
   }
 
   const payload = JSON.stringify({
-    title: "Iceborne Hunter Notes",
+    title: "ハンターノート更新入ったよ！⭐️",
     body: describeHistory(record),
-    url: "./index.html?v=26#historyPanel",
+    url: "./index.html?v=27#historyPanel",
     tag: `hunter-history-${record.id ?? Date.now()}`,
   });
 

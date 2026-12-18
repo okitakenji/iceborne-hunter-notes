@@ -1,4 +1,4 @@
-const CACHE = "hunter-notes-v26";
+const CACHE = "hunter-notes-v27";
 const STATIC_ASSETS = [
   "./manifest.webmanifest",
   "./icon-192.png",
@@ -73,13 +73,13 @@ self.addEventListener("push", event => {
   } catch {
     data = { body: event.data ? event.data.text() : "" };
   }
-  const title = data.title || "Iceborne Hunter Notes";
+  const title = data.title || "ハンターノート更新入ったよ！⭐️";
   const options = {
     body: data.body || "新しい変更があります",
     icon: "./icon-192.png",
     badge: "./icon-192.png",
     tag: data.tag || "hunter-notes-update",
-    data: { url: data.url || "./index.html?v=26#historyPanel" }
+    data: { url: data.url || "./index.html?v=27#historyPanel" }
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
@@ -87,7 +87,7 @@ self.addEventListener("push", event => {
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   const target = new URL(
-    (event.notification.data && event.notification.data.url) || "./index.html?v=26#historyPanel",
+    (event.notification.data && event.notification.data.url) || "./index.html?v=27#historyPanel",
     self.location.href
   ).href;
   event.waitUntil(
