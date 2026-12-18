@@ -1,0 +1,56 @@
+# Iceborne Hunter Notes - Supabase keep-alive
+#
+# Supabase の無料プロジェクトは、しばらく利用がないと自動で一時停止
+# （pause）されます。停止が長引くと削除対象になることがあるため、
+# 1日3回、共有DBへ軽い読み取りクエリを投げて「利用中」の状態を保ちます。
+#
+# 使っているキーはフロントエンド（index.html 等）に元々埋め込まれている
+# 公開用 Publishable Key です。秘密鍵（Service Role Key）は使いません。
+# このワークフローは読み取り専用で、データの追加・変更・削除はしません。
+#
+# 注意:
+# - すでに一時停止されている場合は、先に Supabase ダッシュボードで
+#   プロジェクトを復旧（Restore / Unpause）してください。
+# - GitHub の公開リポジトリでは、60日間リポジトリに活動がないと
+#   スケジュール実行が自動で無効化されます。その場合は GitHub の
+#   Actions タブからこのワークフローを再度有効化してください。
+
+name: Supabase keep-alive
+
+on:
+  schedule:
+    # UTC 0:17 / 8:17 / 16:17 = 日本時間 9:17 / 17:17 / 翌1:17（1日3回）
+    - cron: "17 0,8,16 * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query Supabase REST (read-only, 1 row)
+        env:
+          SUPABASE_URL: "https://cxksmeunzabvjeneuvol.supabase.co"
+          # 公開用 Publishable Key（フロントエンドと同じもの。秘密鍵ではない）
+          SUPABASE_PUBLISHABLE_KEY: "sb_publishable_Z7djJbpsYnLONLHpywTyhA_U6_sSnuN"
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o /tmp/keepalive_body.txt -w "%{http_code}" \
+            --retry 3 --retry-delay 10 --max-time 30 \
+            -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+            "${SUPABASE_URL}/rest/v1/hunters?select=id&limit=1")
+          echo "HTTP ${code}"
+          if [ "${code}" != "200" ]; then
+            echo "keep-alive query failed. Response body:"
+            cat /tmp/keepalive_body.txt || true
+            echo
+            echo "プロジェクトが一時停止中の場合は、Supabase ダッシュボードで復旧してください。"
+            exit 1
+          fi
+          echo "Supabase is awake."
