@@ -37,6 +37,16 @@
 
   <section class="timeline">
     <article class="entry">
+      <div class="entry-head"><div class="version">v1.20（app v26）</div><div class="date">2026-12-18</div></div>
+      <h2>アプリを閉じていても更新通知（Web Push）</h2>
+      <ul>
+        <li>変更履歴欄に「閉じてても通知を受け取る」ボタンを追加。許可すると、アプリを閉じている間も誰かの登録・更新・写真追加がプッシュ通知で届きます（要：SETUP_PUSH_v26.sqlの実行とEdge Function・Webhook設定）</li>
+        <li>iPhoneではホーム画面に追加したアプリから通知を許可してください（iOS 16.4以降。Safariのタブでは使えません）</li>
+        <li>「通知を解除」ボタンで端末ごとに購読を止められます。自分の更新でも通知は届きます</li>
+        <li>アプリを開いている間の約60秒チェックと画面上部のお知らせはそのままです</li>
+      </ul>
+    </article>
+    <article class="entry">
       <div class="entry-head"><div class="version">v1.19（app v25）</div><div class="date">2026-12-18</div></div>
       <h2>写真追加も変更履歴に記録・更新のお知らせ</h2>
       <ul>
