@@ -1,4 +1,4 @@
-const CACHE = "hunter-notes-v27";
+const CACHE = "hunter-notes-v28";
 const STATIC_ASSETS = [
   "./manifest.webmanifest",
   "./icon-192.png",
@@ -79,7 +79,7 @@ self.addEventListener("push", event => {
     icon: "./icon-192.png",
     badge: "./icon-192.png",
     tag: data.tag || "hunter-notes-update",
-    data: { url: data.url || "./index.html?v=27#historyPanel" }
+    data: { url: data.url || "./index.html?v=28#historyPanel" }
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
@@ -87,7 +87,7 @@ self.addEventListener("push", event => {
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   const target = new URL(
-    (event.notification.data && event.notification.data.url) || "./index.html?v=27#historyPanel",
+    (event.notification.data && event.notification.data.url) || "./index.html?v=28#historyPanel",
     self.location.href
   ).href;
   event.waitUntil(
