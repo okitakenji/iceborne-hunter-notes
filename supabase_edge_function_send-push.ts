@@ -1,4 +1,4 @@
-// Iceborne Hunter Notes v27: Web Push sender (Supabase Edge Function)
+// Iceborne Hunter Notes v30: Web Push sender (Supabase Edge Function)
 //
 // Database Webhook (hunter_history INSERT) -> this function -> Web Push
 // to every row in push_subscriptions.
@@ -29,6 +29,7 @@ if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
 
 type HistoryRecord = {
   id?: number;
+  hunter_record_id?: number | null; // hunters.id of the changed hunter
   hunter_name?: string | null;
   hunter_id?: string | null;
   action?: string | null;
@@ -73,6 +74,23 @@ function describeHistory(r: HistoryRecord): string {
   }
 }
 
+// v30: tapping the notification jumps to the changed hunter.
+// Photo changes open that hunter's image page directly; other changes
+// open the list focused on the hunter's row (?focus=<hunters.id>).
+function historyTargetUrl(r: HistoryRecord): string {
+  const recordId = r.hunter_record_id;
+  if (recordId === null || recordId === undefined) {
+    return "./index.html?v=30#historyPanel";
+  }
+  if (r.action === "photo_add" || r.action === "photo_delete") {
+    return `./hunter-images.html?v=30&record=${encodeURIComponent(recordId)}`;
+  }
+  if (r.action === "delete") {
+    return "./index.html?v=30#historyPanel";
+  }
+  return `./index.html?v=30&focus=${encodeURIComponent(recordId)}`;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return new Response("Method Not Allowed", { status: 405 });
@@ -115,7 +133,7 @@ Deno.serve(async (req: Request) => {
   const payload = JSON.stringify({
     title: "ハンターノート更新入ったよ！⭐️",
     body: describeHistory(record),
-    url: "./index.html?v=27#historyPanel",
+    url: historyTargetUrl(record),
     tag: `hunter-history-${record.id ?? Date.now()}`,
   });
 

@@ -1,4 +1,4 @@
-const CACHE = "hunter-notes-v29";
+const CACHE = "hunter-notes-v30";
 const STATIC_ASSETS = [
   "./manifest.webmanifest",
   "./icon-192.png",
@@ -79,22 +79,28 @@ self.addEventListener("push", event => {
     icon: "./icon-192.png",
     badge: "./icon-192.png",
     tag: data.tag || "hunter-notes-update",
-    data: { url: data.url || "./index.html?v=29#historyPanel" }
+    data: { url: data.url || "./index.html?v=30#historyPanel" }
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener("notificationclick", event => {
   event.notification.close();
+  // v30: data.url points at the changed hunter (?focus=<id>) or, for
+  // photo changes, straight at that hunter's image page.
   const target = new URL(
-    (event.notification.data && event.notification.data.url) || "./index.html?v=29#historyPanel",
+    (event.notification.data && event.notification.data.url) || "./index.html?v=30#historyPanel",
     self.location.href
   ).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clients => {
       for (const client of clients) {
         if (client.url.startsWith(self.location.origin) && "focus" in client) {
-          if ("navigate" in client) client.navigate(target).catch(() => {});
+          if ("navigate" in client) {
+            return client.navigate(target)
+              .then(c => (c || client).focus())
+              .catch(() => client.focus());
+          }
           return client.focus();
         }
       }
