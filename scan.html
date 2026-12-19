@@ -110,7 +110,7 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
 <div class="wrap">
   <div class="topbar">
     <a class="back" href="./index.html">← Hunter Notesへ戻る</a>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="pill">OCR build v20 reliable · app v28</div><div class="pill" id="dbStatus">共有DB 接続確認中</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="pill">OCR build v20 reliable · app v29</div><div class="pill" id="dbStatus">共有DB 接続確認中</div></div>
   </div>
 
   <section class="hero">
@@ -296,19 +296,11 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
   // The displayed name/ID always come from the DB record, never from OCR text.
   function confusableNorm(s){
     // 0/O/l/1/I are one class: e.g. cocoa08 is often read as cocoal8.
-    // v28: "-" and "_" are also one class (Flak_18_36_37 is often read
-    // as Flak-18_36_37), as are "." and the separators in general.
     return norm(s)
       .replace(/[o0li]/g,"1")
       .replace(/s/g,"5")
       .replace(/b/g,"8")
-      .replace(/z/g,"2")
-      .replace(/[-_.]/g,"_");
-  }
-
-  // v28: separator-only differences ("-" vs "_") count as the same ID.
-  function separatorNorm(s){
-    return norm(s).replace(/[-_.]/g,"_");
+      .replace(/z/g,"2");
   }
 
   function findExisting(name,id){
@@ -317,10 +309,6 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
     if(ni){
       const exact = cloudHunters.find(h => norm(h.hunter_id) === ni);
       if(exact) return exact;
-      // v28: same ID except "-" / "_" / "." separators.
-      const si = separatorNorm(id);
-      const separator = cloudHunters.find(h => separatorNorm(h.hunter_id) === si);
-      if(separator) return separator;
       if(ni.length >= 6){
         const ci = confusableNorm(id);
         const confusable = cloudHunters.find(h => {
@@ -581,12 +569,8 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
       .trim();
 
     // Remove only obvious UI/weapon-icon garbage. Keep kaomoji/name symbols.
-    // v28: the weapon icon left of the name is often read as a leading
-    // symbol (e.g. "*村正"); strip symbols at both ends. Brackets and
-    // angle brackets are kept because real names/kaomoji use them.
     v=v
-      .replace(/^\s*[→⇒≫»›|｜*＊#＃~〜^＾`´'’"”・･·•◦○●◎☆★♡♥♪♫]+\s*/u,"")
-      .replace(/\s*[*＊#＃~〜^＾`´'’"”・･·•◦○●◎☆★♡♥♪♫|｜]+\s*$/u,"")
+      .replace(/^\s*[→⇒≫»›|｜]+\s*/u,"")
       .trim();
 
     // Preserve common name/kaomoji characters:
@@ -626,21 +610,6 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
   function chooseNameConsensus(found){
     if(!found.length) return {name:"",confidence:0};
 
-    // v28: the weapon icon is sometimes read as one extra leading
-    // character (e.g. "マール" -> "ヨマール") in the wider crops, while
-    // narrower crops read the name cleanly. When a candidate is another
-    // candidate plus one leading character, fold it into the shorter
-    // one instead of letting the longer form win the medoid vote.
-    const names=new Set(found.map(x=>x.name));
-    found=found.map(item=>{
-      const chars=Array.from(item.name);
-      if(chars.length>=3){
-        const suffix=chars.slice(1).join("");
-        if(names.has(suffix)) return {...item,name:suffix};
-      }
-      return item;
-    });
-
     // Choose the medoid: candidate closest to all other OCR passes.
     let best=null;
     for(const item of found){
@@ -660,16 +629,13 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
   }
 
   async function recognizeNameMulti(worker,img,y){
-    // v28: left edges shifted slightly inward so the weapon icon at the
-    // left of the name column is excluded in most passes. The widest
-    // crop (0.082) is kept once so long names starting further left are
-    // still read; the consensus fold above discards icon garbage from it.
+    // v29: OCR reverted to the v27 behaviour (left edges 0.080-0.092).
     const variants=[
-      [0.082,0.190,"raw"],
-      [0.086,0.190,"threshold"],
-      [0.090,0.190,"contrast"],
-      [0.094,0.190,"raw"],
-      [0.090,0.184,"raw"]
+      [0.080,0.190,"raw"],
+      [0.084,0.190,"threshold"],
+      [0.088,0.190,"contrast"],
+      [0.092,0.190,"raw"],
+      [0.088,0.184,"raw"]
     ];
 
     const found=[];
@@ -728,9 +694,7 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
       const votes=new Map();
       for(const item of same){
         const ch=item.id[i];
-        // v28: vote "-" and "_" together so a separator position is not
-        // split between the two readings; the stronger original char wins.
-        const key=/[-_]/.test(ch) ? "_" : ch.toLowerCase();
+        const key=ch.toLowerCase();
         const old=votes.get(key)||{
           chars:new Map(),
           weight:0
@@ -793,7 +757,6 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
 
     if(!found.length) return {
       id:"",
-      altId:"",
       confidence:0,
       agreement:0
     };
@@ -804,14 +767,8 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
       x=>x.id.toLowerCase()===id.toLowerCase()
     ).length;
 
-    // v28: "_" is often read as "-". Offer the underscore form as an
-    // alternative candidate button (DB matching already treats them as
-    // equivalent, so this is for unregistered hunters).
-    const altId=id.includes("-") ? id.replace(/-/g,"_") : "";
-
     return {
       id,
-      altId,
       confidence:Number(seed.confidence||0),
       agreement:exactCount/found.length
     };
@@ -854,7 +811,6 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
 
         const nameSuggestion=nameResult.name||"";
         const idSuggestion=idResult.id||"";
-        const idAltSuggestion=idResult.altId||"";
 
         const existing=findExisting(nameSuggestion,idSuggestion);
         const name=existing ? (existing.hunter_name||nameSuggestion) : "";
@@ -866,7 +822,6 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
           id,
           nameSuggestion,
           idSuggestion,
-          idAltSuggestion,
           existing,
           preview:makeRowPreview(image,y),
           nameConfidence:Number(nameResult.confidence||0),
@@ -938,7 +893,6 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
           <span class="suggestion-label">OCR候補：</span>
           ${r.nameSuggestion ? `<button type="button" class="suggestion-btn use-name">名前「${escapeHtml(r.nameSuggestion)}」を使う</button>` : ""}
           ${r.idSuggestion ? `<button type="button" class="suggestion-btn use-id">ID「${escapeHtml(r.idSuggestion)}」を使う</button>` : ""}
-          ${r.idAltSuggestion ? `<button type="button" class="suggestion-btn use-id-alt">ID「${escapeHtml(r.idAltSuggestion)}」を使う（_版）</button>` : ""}
         </div>`;
 
       item.innerHTML=`
@@ -962,7 +916,6 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
       const confirmBtn=item.querySelector(".confirm-entry");
       const useName=item.querySelector(".use-name");
       const useId=item.querySelector(".use-id");
-      const useIdAlt=item.querySelector(".use-id-alt");
       const shot=item.querySelector(".row-shot-wrap");
 
       shot?.addEventListener("click",()=>{
@@ -1002,13 +955,6 @@ input:focus,select:focus{border-color:rgba(34,231,255,.65);box-shadow:0 0 0 3px 
 
       useId?.addEventListener("click",()=>{
         r.id=r.idSuggestion||"";
-        r.entryConfirmed=false;
-        r.selected=false;
-        renderRows(filter);
-      });
-
-      useIdAlt?.addEventListener("click",()=>{
-        r.id=r.idAltSuggestion||"";
         r.entryConfirmed=false;
         r.selected=false;
         renderRows(filter);
